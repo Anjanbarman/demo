@@ -35,8 +35,7 @@ public class ComplaintController {
         try {
             Complaint complaint = complaintService.createComplaint(
                     title, description, category, priority, file,
-                    submitterName, submitterContact, authentication
-            );
+                    submitterName, submitterContact, authentication);
             return ResponseEntity.ok(toDto(complaint));
         } catch (IOException e) {
             return ResponseEntity.status(500).body(Map.of("message", "File upload failed"));
@@ -76,8 +75,7 @@ public class ComplaintController {
         try {
             Complaint complaint = complaintService.updateComplaint(
                     id, request.getTitle(), request.getDescription(),
-                    request.getCategory(), request.getPriority(), authentication
-            );
+                    request.getCategory(), request.getPriority(), authentication);
             return ResponseEntity.ok(toDto(complaint));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(400).body(Map.of("message", e.getMessage()));
@@ -101,8 +99,7 @@ public class ComplaintController {
             Authentication authentication) {
         try {
             Complaint complaint = complaintService.updateStatus(
-                    id, request.getStatus(), request.getAdminNotes(), authentication
-            );
+                    id, request.getStatus(), request.getAdminNotes(), authentication);
             return ResponseEntity.ok(toDto(complaint));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(400).body(Map.of("message", e.getMessage()));
@@ -116,6 +113,18 @@ public class ComplaintController {
             Authentication authentication) {
         try {
             Complaint complaint = complaintService.assignOfficer(id, request.getOfficerId(), authentication);
+            return ResponseEntity.ok(toDto(complaint));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(400).body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{id}/unassign")
+    public ResponseEntity<?> unassignOfficer(
+            @PathVariable Long id,
+            Authentication authentication) {
+        try {
+            Complaint complaint = complaintService.unassignOfficer(id, authentication);
             return ResponseEntity.ok(toDto(complaint));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(400).body(Map.of("message", e.getMessage()));
@@ -157,7 +166,8 @@ public class ComplaintController {
     @GetMapping("/{id}/internal-notes")
     public ResponseEntity<?> getInternalNotes(@PathVariable Long id, Authentication authentication) {
         try {
-            List<com.example.resolveit.model.InternalNote> notes = complaintService.getInternalNotes(id, authentication);
+            List<com.example.resolveit.model.InternalNote> notes = complaintService.getInternalNotes(id,
+                    authentication);
             List<Map<String, Object>> noteDtos = notes.stream()
                     .map(note -> {
                         Map<String, Object> dto = new HashMap<>();
@@ -189,9 +199,10 @@ public class ComplaintController {
     }
 
     @GetMapping("/{id}/public-updates")
-    public ResponseEntity<?> getPublicUpdates(@PathVariable Long id) {
+    public ResponseEntity<?> getPublicUpdates(@PathVariable Long id, Authentication authentication) {
         try {
-            List<com.example.resolveit.model.PublicUpdate> updates = complaintService.getPublicUpdates(id);
+            List<com.example.resolveit.model.PublicUpdate> updates = complaintService.getPublicUpdates(id,
+                    authentication);
             List<Map<String, Object>> updateDtos = updates.stream()
                     .map(update -> {
                         Map<String, Object> dto = new HashMap<>();
