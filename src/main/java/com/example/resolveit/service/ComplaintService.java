@@ -2,6 +2,8 @@ package com.example.resolveit.service;
 
 import com.example.resolveit.model.*;
 import com.example.resolveit.repository.ComplaintRepository;
+import com.example.resolveit.repository.InternalNoteRepository;
+import com.example.resolveit.repository.PublicUpdateRepository;
 import com.example.resolveit.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -23,6 +25,8 @@ public class ComplaintService {
 
     private final ComplaintRepository complaintRepository;
     private final UserRepository userRepository;
+    private final InternalNoteRepository internalNoteRepository;
+    private final PublicUpdateRepository publicUpdateRepository;
     private static final String UPLOAD_DIR = "uploads/complaints";
 
     public Complaint createComplaint(String title, String description, ComplaintCategory category,
@@ -151,6 +155,104 @@ public class ComplaintService {
         }
 
         return complaintRepository.save(complaint);
+    }
+
+    public Complaint assignOfficer(Long complaintId, Long officerId, Authentication authentication) {
+        Complaint complaint = complaintRepository.findById(complaintId)
+                .orElseThrow(() -> new IllegalArgumentException("Complaint not found"));
+
+        String email = authentication.getName();
+        User admin = userRepository.findByEmail(email).orElseThrow();
+
+        if (admin.getRole() != UserRole.ADMIN) {
+            throw new IllegalArgumentException("Only admins can assign officers");
+        }
+
+        User officer = userRepository.findById(officerId)
+                .orElseThrow(() -> new IllegalArgumentException("Officer not found"));
+
+        if (officer.getRole() != UserRole.OFFICER) {
+            throw new IllegalArgumentException("Selected user is not an officer");
+        }
+
+        complaint.setAssignedOfficer(officer);
+        return complaintRepository.save(complaint);
+    }
+
+    public List<User> getOfficers() {
+        return userRepository.findByRole(UserRole.OFFICER);
+    }
+
+    public InternalNote addInternalNote(Long complaintId, String content, Authentication authentication) {
+        Complaint complaint = complaintRepository.findById(complaintId)
+                .orElseThrow(() -> new IllegalArgumentException("Complaint not found"));
+
+        String email = authentication.getName();
+        User author = userRepository.findByEmail(email).orElseThrow();
+
+        if (author.getRole() != UserRole.ADMIN && author.getRole() != UserRole.OFFICER) {
+            throw new IllegalArgumentException("Only admins and officers can add internal notes");
+        }
+
+        InternalNote note = InternalNote.builder()
+                .complaint(complaint)
+                .author(author)
+                .content(content)
+                .build();
+
+        return internalNoteRepository.save(note);
+    }
+
+    public List<InternalNote> getInternalNotes(Long complaintId, Authentication authentication) {
+        Complaint complaint = complaintRepository.findById(complaintId)
+                .orElseThrow(() -> new IllegalArgumentException("Complaint not found"));
+
+        String email = authentication.getName();
+        User user = userRepository.findByEmail(email).orElseThrow();
+
+        if (user.getRole() != UserRole.ADMIN && user.getRole() != UserRole.OFFICER) {
+            throw new IllegalArgumentException("Only admins and officers can view internal notes");
+        }
+
+        return internalNoteRepository.findByComplaintOrderByCreatedAtAsc(complaint);
+    }
+
+    public PublicUpdate addPublicUpdate(Long complaintId, String content, Authentication authentication) {
+        Complaint complaint = complaintRepository.findById(complaintId)
+                .orElseThrow(() -> new IllegalArgumentException("Complaint not found"));
+
+        String email = authentication.getName();
+        User author = userRepository.findByEmail(email).orElseThrow();
+
+        if (author.getRole() != UserRole.ADMIN && author.getRole() != UserRole.OFFICER) {
+            throw new IllegalArgumentException("Only admins and officers can add public updates");
+        }
+
+        PublicUpdate update = PublicUpdate.builder()
+                .complaint(complaint)
+                .author(author)
+                .content(content)
+                .build();
+
+        return publicUpdateRepository.save(update);
+    }
+
+    public List<PublicUpdate> getPublicUpdates(Long complaintId) {
+        Complaint complaint = complaintRepository.findById(complaintId)
+                .orElseThrow(() -> new IllegalArgumentException("Complaint not found"));
+
+        return publicUpdateRepository.findByComplaintOrderByCreatedAtAsc(complaint);
+    }
+
+    public List<Complaint> getAssignedComplaints(Authentication authentication) {
+        String email = authentication.getName();
+        User officer = userRepository.findByEmail(email).orElseThrow();
+
+        if (officer.getRole() != UserRole.OFFICER) {
+            throw new IllegalArgumentException("Only officers can view assigned complaints");
+        }
+
+        return complaintRepository.findByAssignedOfficerOrderByCreatedAtDesc(officer);
     }
 
     private String saveFile(MultipartFile file) throws IOException {

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { getUser, clearToken, clearUser, getComplaint, withdrawComplaint, updateComplaint } from "../services/api";
+import { getUser, clearToken, clearUser, getComplaint, withdrawComplaint, updateComplaint, getOfficers, assignOfficer, addInternalNote, getInternalNotes, addPublicUpdate, getPublicUpdates } from "../services/api";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -9,7 +9,7 @@ import { Select } from "../components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../components/ui/card";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { Badge } from "../components/ui/badge";
-import { FileText, List, LogOut, ArrowLeft, Edit2, Trash2, AlertCircle, Calendar, User, Tag, AlertTriangle, Save, X, Download } from "lucide-react";
+import { FileText, List, LogOut, ArrowLeft, Edit2, Trash2, AlertCircle, Calendar, User, Tag, AlertTriangle, Save, X, Download, Users, MessageSquare, Bell } from "lucide-react";
 
 export default function ComplaintDetails() {
   const { id } = useParams();
@@ -20,6 +20,11 @@ export default function ComplaintDetails() {
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState({});
   const [error, setError] = useState("");
+  const [officers, setOfficers] = useState([]);
+  const [internalNotes, setInternalNotes] = useState([]);
+  const [publicUpdates, setPublicUpdates] = useState([]);
+  const [newInternalNote, setNewInternalNote] = useState("");
+  const [newPublicUpdate, setNewPublicUpdate] = useState("");
 
   useEffect(() => {
     if (!user) {
@@ -39,10 +44,58 @@ export default function ComplaintDetails() {
         category: data.category,
         priority: data.priority,
       });
+      
+      if (user.role === "ADMIN") {
+        const officersData = await getOfficers();
+        setOfficers(officersData);
+      }
+      
+      if (user.role === "ADMIN" || user.role === "OFFICER") {
+        const notesData = await getInternalNotes(id);
+        setInternalNotes(notesData);
+      }
+      
+      const updatesData = await getPublicUpdates(id);
+      setPublicUpdates(updatesData);
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleAssignOfficer(officerId) {
+    try {
+      await assignOfficer(id, officerId);
+      loadComplaint();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleAddInternalNote(e) {
+    e.preventDefault();
+    if (!newInternalNote.trim()) return;
+    try {
+      await addInternalNote(id, newInternalNote);
+      setNewInternalNote("");
+      const notesData = await getInternalNotes(id);
+      setInternalNotes(notesData);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleAddPublicUpdate(e) {
+    e.preventDefault();
+    if (!newPublicUpdate.trim()) return;
+    try {
+      await addPublicUpdate(id, newPublicUpdate);
+      setNewPublicUpdate("");
+      const updatesData = await getPublicUpdates(id);
+      setPublicUpdates(updatesData);
+    } catch (err) {
+      setError(err.message);
     }
   }
 
@@ -412,8 +465,130 @@ export default function ComplaintDetails() {
                 </CardContent>
               </Card>
             )}
+
+            {user.role === "ADMIN" && (
+              <Card className="border-0 shadow-md">
+                <CardHeader>
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    <Users className="w-5 h-5" />
+                    Assign Officer
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {complaint.assignedOfficer && (
+                      <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-2">
+                        <p className="text-sm text-blue-700 font-medium">Currently Assigned:</p>
+                        <p className="text-sm text-blue-900">{complaint.assignedOfficer.name}</p>
+                        <p className="text-xs text-blue-600">{complaint.assignedOfficer.email}</p>
+                      </div>
+                    )}
+                    <Label htmlFor="officer-select">Select Officer</Label>
+                    <Select
+                      id="officer-select"
+                      onChange={(e) => handleAssignOfficer(e.target.value)}
+                      value={complaint.assignedOfficer?.id || ""}
+                    >
+                      <option value="">-- Select Officer --</option>
+                      {officers.map((officer) => (
+                        <option key={officer.id} value={officer.id}>
+                          {officer.name} ({officer.email})
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </div>
         </div>
+
+        {(user.role === "ADMIN" || user.role === "OFFICER") && (
+          <Card className="mt-6 border-0 shadow-md">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MessageSquare className="w-5 h-5" />
+                Internal Notes (Private)
+              </CardTitle>
+              <CardDescription>Visible only to admins and officers</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                {internalNotes.length > 0 ? (
+                  <div className="space-y-3 mb-4">
+                    {internalNotes.map((note) => (
+                      <div key={note.id} className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                        <div className="flex justify-between items-start mb-2">
+                          <p className="font-semibold text-sm text-gray-900">{note.authorName}</p>
+                          <Badge className="bg-gray-200 text-gray-700 text-xs">
+                            {note.authorRole}
+                          </Badge>
+                        </div>
+                        <p className="text-gray-700 text-sm mb-2">{note.content}</p>
+                        <p className="text-xs text-gray-500">
+                          {new Date(note.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-gray-500 text-sm mb-4">No internal notes yet</p>
+                )}
+                <form onSubmit={handleAddInternalNote} className="space-y-3">
+                  <Textarea
+                    placeholder="Add an internal note..."
+                    value={newInternalNote}
+                    onChange={(e) => setNewInternalNote(e.target.value)}
+                    rows={3}
+                  />
+                  <Button type="submit" className="w-full">Add Internal Note</Button>
+                </form>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        <Card className="mt-6 border-0 shadow-md">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Bell className="w-5 h-5" />
+              Public Updates
+            </CardTitle>
+            <CardDescription>Progress updates visible to the complainant</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              {publicUpdates.length > 0 ? (
+                <div className="space-y-3 mb-4">
+                  {publicUpdates.map((update) => (
+                    <div key={update.id} className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                      <div className="flex justify-between items-start mb-2">
+                        <p className="font-semibold text-sm text-blue-900">{update.authorName}</p>
+                        <p className="text-xs text-blue-600">
+                          {new Date(update.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                      <p className="text-blue-800 text-sm">{update.content}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-gray-500 text-sm mb-4">No public updates yet</p>
+              )}
+              {(user.role === "ADMIN" || user.role === "OFFICER") && (
+                <form onSubmit={handleAddPublicUpdate} className="space-y-3">
+                  <Textarea
+                    placeholder="Add a public update..."
+                    value={newPublicUpdate}
+                    onChange={(e) => setNewPublicUpdate(e.target.value)}
+                    rows={3}
+                  />
+                  <Button type="submit" className="w-full">Add Public Update</Button>
+                </form>
+              )}
+            </div>
+          </CardContent>
+        </Card>
       </main>
     </div>
   );
